@@ -1,0 +1,6 @@
+{
+  "name": "LinkQBase",
+  "description": "Connect. Queue. Get Served. Intelligent digital queue and service management platform with real-time tracking, atomic queue engine, and Gemini AI operational insights.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

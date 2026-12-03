@@ -1,0 +1,247 @@
+{
+  "entities": {
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Authorized organization administrator record",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "minLength": 3, "maxLength": 256 },
+        "grantedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "grantedBy", "createdAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user identity and role assignment",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "minLength": 3, "maxLength": 256 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["customer", "staff", "admin"] },
+        "organizationId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]*$" },
+        "assignedServicePointIds": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "organizationId", "assignedServicePointIds", "createdAt", "updatedAt"]
+    },
+    "Organization": {
+      "title": "Organization",
+      "description": "Service organization hosting digital queues",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "code": { "type": "string", "minLength": 2, "maxLength": 16, "pattern": "^[A-Z0-9_\\-]+$" },
+        "description": { "type": "string", "maxLength": 500 },
+        "location": { "type": "string", "maxLength": 200 },
+        "operatingHoursStart": { "type": "string", "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$" },
+        "operatingHoursEnd": { "type": "string", "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$" },
+        "enforceOperatingHours": { "type": "boolean" },
+        "isActive": { "type": "boolean" },
+        "adminUids": { "type": "array" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "code", "description", "location", "operatingHoursStart", "operatingHoursEnd", "enforceOperatingHours", "isActive", "adminUids", "createdBy", "createdAt", "updatedAt"]
+    },
+    "ServicePoint": {
+      "title": "ServicePoint",
+      "description": "Individual queue desk or department within an organization",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orgId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "prefix": { "type": "string", "minLength": 2, "maxLength": 6, "pattern": "^[A-Z0-9]+$" },
+        "description": { "type": "string", "maxLength": 400 },
+        "location": { "type": "string", "maxLength": 150 },
+        "status": { "type": "string", "enum": ["open", "paused", "closed"] },
+        "operatingHoursStart": { "type": "string", "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$" },
+        "operatingHoursEnd": { "type": "string", "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$" },
+        "sessionDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "lastSequenceNumber": { "type": "integer" },
+        "waitingCount": { "type": "integer" },
+        "completedCount": { "type": "integer" },
+        "skippedCount": { "type": "integer" },
+        "avgServiceMinutes": { "type": "number" },
+        "totalServedDurationMinutes": { "type": "number" },
+        "currentTicketId": { "type": "string", "maxLength": 128 },
+        "currentTicketNumber": { "type": "string", "maxLength": 32 },
+        "currentCustomerName": { "type": "string", "maxLength": 80 },
+        "nextTicketNumber": { "type": "string", "maxLength": 32 },
+        "staffUids": { "type": "array" },
+        "adminUids": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "orgId", "name", "prefix", "description", "location", "status", "operatingHoursStart", "operatingHoursEnd", "sessionDate", "lastSequenceNumber", "waitingCount", "completedCount", "skippedCount", "avgServiceMinutes", "totalServedDurationMinutes", "currentTicketId", "currentTicketNumber", "currentCustomerName", "nextTicketNumber", "staffUids", "adminUids", "createdAt", "updatedAt"]
+    },
+    "StaffDirectoryEntry": {
+      "title": "StaffDirectoryEntry",
+      "description": "Staff assignment record managed by organization administrators",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orgId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "minLength": 3, "maxLength": 256 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "uid": { "type": "string", "maxLength": 128 },
+        "assignedServicePointIds": { "type": "array" },
+        "orgAdminUids": { "type": "array" },
+        "status": { "type": "string", "enum": ["invited", "active", "suspended"] },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "orgId", "email", "displayName", "uid", "assignedServicePointIds", "orgAdminUids", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "QueueTicket": {
+      "title": "QueueTicket",
+      "description": "Virtual queue ticket tracking lifecycle and real-time wait predictions",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orgId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orgName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "servicePointId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "servicePointName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "sessionDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "sequenceNumber": { "type": "integer" },
+        "ticketNumber": { "type": "string", "minLength": 3, "maxLength": 32 },
+        "customerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerLabel": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "notes": { "type": "string", "maxLength": 240 },
+        "status": { "type": "string", "enum": ["waiting", "called", "serving", "completed", "skipped", "cancelled"] },
+        "estimatedWaitMinutes": { "type": "number" },
+        "actualWaitMinutes": { "type": "number" },
+        "serviceDurationMinutes": { "type": "number" },
+        "staffUids": { "type": "array" },
+        "adminUids": { "type": "array" },
+        "calledByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "calledAt": { "type": "string", "format": "date-time" },
+        "servedAt": { "type": "string", "format": "date-time" },
+        "completedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "orgId", "orgName", "servicePointId", "servicePointName", "sessionDate", "sequenceNumber", "ticketNumber", "customerId", "customerLabel", "notes", "status", "estimatedWaitMinutes", "actualWaitMinutes", "serviceDurationMinutes", "staffUids", "adminUids", "calledByUid", "createdAt", "updatedAt"]
+    },
+    "ActiveTicketLock": {
+      "title": "ActiveTicketLock",
+      "description": "Concurrency lock enforcing one active ticket per customer per service point",
+      "type": "object",
+      "properties": {
+        "servicePointId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ticketId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ticketNumber": { "type": "string", "minLength": 3, "maxLength": 32 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["servicePointId", "customerId", "ticketId", "ticketNumber", "createdAt"]
+    },
+    "QueueNotification": {
+      "title": "QueueNotification",
+      "description": "Real-time notification delivered to customer notification centre",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recipientUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orgId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ticketId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ticketNumber": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "type": { "type": "string", "enum": ["ticket_issued", "approaching_turn", "called", "serving", "completed", "skipped", "cancelled", "queue_paused"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "isRead": { "type": "boolean" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "recipientUid", "orgId", "ticketId", "ticketNumber", "type", "title", "message", "isRead", "createdByUid", "createdAt"]
+    },
+    "AnalyticsSnapshot": {
+      "title": "AnalyticsSnapshot",
+      "description": "Hourly operational throughput and wait-time snapshot for analytics charts",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orgId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "servicePointId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "servicePointName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "hourLabel": { "type": "string", "minLength": 3, "maxLength": 16 },
+        "ticketsIssued": { "type": "integer" },
+        "ticketsCompleted": { "type": "integer" },
+        "ticketsSkipped": { "type": "integer" },
+        "avgWaitMinutes": { "type": "number" },
+        "avgServiceMinutes": { "type": "number" },
+        "isDemoData": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "orgId", "servicePointId", "servicePointName", "date", "hourLabel", "ticketsIssued", "ticketsCompleted", "ticketsSkipped", "avgWaitMinutes", "avgServiceMinutes", "isDemoData", "createdAt"]
+    },
+    "AiInsightReport": {
+      "title": "AiInsightReport",
+      "description": "Gemini AI-generated operational summary and recommendations",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orgId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "summary": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "bottleneckServicePoint": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "recurringDelays": { "type": "array" },
+        "recommendations": { "type": "array" },
+        "adminUids": { "type": "array" },
+        "generatedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "orgId", "summary", "bottleneckServicePoint", "recurringDelays", "recommendations", "adminUids", "generatedByUid", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Administrator registry for RBAC lookups"
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Authenticated user profiles isolated to owner and admin"
+    },
+    "/organizations/{orgId}": {
+      "schema": { "$ref": "#/entities/Organization" },
+      "description": "Organizations offering digital queue service points"
+    },
+    "/servicePoints/{servicePointId}": {
+      "schema": { "$ref": "#/entities/ServicePoint" },
+      "description": "Service points with atomic queue session counters and staff lists"
+    },
+    "/staffDirectory/{staffId}": {
+      "schema": { "$ref": "#/entities/StaffDirectoryEntry" },
+      "description": "Staff invitations and active service-point assignments"
+    },
+    "/tickets/{ticketId}": {
+      "schema": { "$ref": "#/entities/QueueTicket" },
+      "description": "Virtual queue tickets with server-validated transitions"
+    },
+    "/activeTicketLocks/{lockId}": {
+      "schema": { "$ref": "#/entities/ActiveTicketLock" },
+      "description": "Unique active-ticket lock per customer and service point"
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/QueueNotification" },
+      "description": "Customer queue alerts and turn notifications"
+    },
+    "/analyticsSnapshots/{snapshotId}": {
+      "schema": { "$ref": "#/entities/AnalyticsSnapshot" },
+      "description": "Hourly historical and demo analytics metrics"
+    },
+    "/aiInsights/{insightId}": {
+      "schema": { "$ref": "#/entities/AiInsightReport" },
+      "description": "Gemini AI operational insights reports"
+    }
+  }
+}

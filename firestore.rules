@@ -1,0 +1,523 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net: Default Deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Healthcheck single document (no PII, read-only get)
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // -------------------------------------------------------------------------
+    // Primitive Helpers (Phase 3)
+    // -------------------------------------------------------------------------
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedAdmin() {
+      return isEmailVerified() && request.auth.token.email.lower() == 'daveinfinitz@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (isEmailVerified() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isStringBounded(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidUidArray(arr, maxLen) {
+      return arr is list && arr.size() <= maxLen && (arr.size() == 0 || isValidId(arr[0]));
+    }
+
+    function isValidTextArray(arr, maxLen, itemMaxLen) {
+      return arr is list && arr.size() <= maxLen && (arr.size() == 0 || isStringBounded(arr[0], 1, itemMaxLen));
+    }
+
+    function isValidTimeString(t) {
+      return t is string && t.size() == 5 && t.matches('^([01]\\d|2[0-3]):[0-5]\\d$');
+    }
+
+    function isValidDateString(d) {
+      return d is string && d.size() == 10 && d.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    // -------------------------------------------------------------------------
+    // Validation Blueprints (Pillar 2 - Zero existing()/diff() inside helpers)
+    // -------------------------------------------------------------------------
+    function isValidAdminRecord(data) {
+      return data.keys().hasAll(['uid', 'email', 'grantedBy', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'grantedBy', 'createdAt'])
+        && isValidId(data.uid)
+        && isStringBounded(data.email, 3, 256)
+        && isStringBounded(data.grantedBy, 1, 128)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'organizationId', 'assignedServicePointIds', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'organizationId', 'assignedServicePointIds', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && isStringBounded(data.email, 3, 256)
+        && isStringBounded(data.displayName, 1, 120)
+        && data.role in ['customer', 'staff', 'admin']
+        && data.organizationId is string && data.organizationId.size() <= 128 && data.organizationId.matches('^[a-zA-Z0-9_\\-]*$')
+        && isValidUidArray(data.assignedServicePointIds, 20)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOrganization(data) {
+      return data.keys().hasAll(['id', 'name', 'code', 'description', 'location', 'operatingHoursStart', 'operatingHoursEnd', 'enforceOperatingHours', 'isActive', 'adminUids', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'name', 'code', 'description', 'location', 'operatingHoursStart', 'operatingHoursEnd', 'enforceOperatingHours', 'isActive', 'adminUids', 'createdBy', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isStringBounded(data.name, 2, 120)
+        && isStringBounded(data.code, 2, 16) && data.code.matches('^[A-Z0-9_\\-]+$')
+        && isStringBounded(data.description, 0, 500)
+        && isStringBounded(data.location, 0, 200)
+        && isValidTimeString(data.operatingHoursStart)
+        && isValidTimeString(data.operatingHoursEnd)
+        && data.enforceOperatingHours is bool
+        && data.isActive is bool
+        && isValidUidArray(data.adminUids, 10)
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidServicePoint(data) {
+      return data.keys().hasAll(['id', 'orgId', 'name', 'prefix', 'description', 'location', 'status', 'operatingHoursStart', 'operatingHoursEnd', 'sessionDate', 'lastSequenceNumber', 'waitingCount', 'completedCount', 'skippedCount', 'avgServiceMinutes', 'totalServedDurationMinutes', 'currentTicketId', 'currentTicketNumber', 'currentCustomerName', 'nextTicketNumber', 'staffUids', 'adminUids', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'orgId', 'name', 'prefix', 'description', 'location', 'status', 'operatingHoursStart', 'operatingHoursEnd', 'sessionDate', 'lastSequenceNumber', 'waitingCount', 'completedCount', 'skippedCount', 'avgServiceMinutes', 'totalServedDurationMinutes', 'currentTicketId', 'currentTicketNumber', 'currentCustomerName', 'nextTicketNumber', 'staffUids', 'adminUids', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.orgId)
+        && isStringBounded(data.name, 2, 120)
+        && isStringBounded(data.prefix, 2, 6) && data.prefix.matches('^[A-Z0-9]+$')
+        && isStringBounded(data.description, 0, 400)
+        && isStringBounded(data.location, 0, 150)
+        && data.status in ['open', 'paused', 'closed']
+        && isValidTimeString(data.operatingHoursStart)
+        && isValidTimeString(data.operatingHoursEnd)
+        && isValidDateString(data.sessionDate)
+        && data.lastSequenceNumber is int && data.lastSequenceNumber >= 0
+        && data.waitingCount is int && data.waitingCount >= 0
+        && data.completedCount is int && data.completedCount >= 0
+        && data.skippedCount is int && data.skippedCount >= 0
+        && (data.avgServiceMinutes is int || data.avgServiceMinutes is float) && data.avgServiceMinutes >= 1 && data.avgServiceMinutes <= 240
+        && (data.totalServedDurationMinutes is int || data.totalServedDurationMinutes is float) && data.totalServedDurationMinutes >= 0
+        && isStringBounded(data.currentTicketId, 0, 128)
+        && isStringBounded(data.currentTicketNumber, 0, 32)
+        && isStringBounded(data.currentCustomerName, 0, 80)
+        && isStringBounded(data.nextTicketNumber, 0, 32)
+        && isValidUidArray(data.staffUids, 25)
+        && isValidUidArray(data.adminUids, 10)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStaffDirectoryEntry(data) {
+      return data.keys().hasAll(['id', 'orgId', 'email', 'displayName', 'uid', 'assignedServicePointIds', 'orgAdminUids', 'status', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'orgId', 'email', 'displayName', 'uid', 'assignedServicePointIds', 'orgAdminUids', 'status', 'createdBy', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.orgId)
+        && isStringBounded(data.email, 3, 256)
+        && isStringBounded(data.displayName, 1, 120)
+        && isStringBounded(data.uid, 0, 128)
+        && isValidUidArray(data.assignedServicePointIds, 20)
+        && isValidUidArray(data.orgAdminUids, 10)
+        && data.status in ['invited', 'active', 'suspended']
+        && isValidId(data.createdBy)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidQueueTicket(data) {
+      return data.keys().hasAll(['id', 'orgId', 'orgName', 'servicePointId', 'servicePointName', 'sessionDate', 'sequenceNumber', 'ticketNumber', 'customerId', 'customerLabel', 'notes', 'status', 'estimatedWaitMinutes', 'actualWaitMinutes', 'serviceDurationMinutes', 'staffUids', 'adminUids', 'calledByUid', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'orgId', 'orgName', 'servicePointId', 'servicePointName', 'sessionDate', 'sequenceNumber', 'ticketNumber', 'customerId', 'customerLabel', 'notes', 'status', 'estimatedWaitMinutes', 'actualWaitMinutes', 'serviceDurationMinutes', 'staffUids', 'adminUids', 'calledByUid', 'createdAt', 'calledAt', 'servedAt', 'completedAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isValidId(data.orgId)
+        && isStringBounded(data.orgName, 1, 120)
+        && isValidId(data.servicePointId)
+        && isStringBounded(data.servicePointName, 1, 120)
+        && isValidDateString(data.sessionDate)
+        && data.sequenceNumber is int && data.sequenceNumber >= 1
+        && isStringBounded(data.ticketNumber, 3, 32)
+        && isValidId(data.customerId)
+        && isStringBounded(data.customerLabel, 1, 80)
+        && isStringBounded(data.notes, 0, 240)
+        && data.status in ['waiting', 'called', 'serving', 'completed', 'skipped', 'cancelled']
+        && (data.estimatedWaitMinutes is int || data.estimatedWaitMinutes is float) && data.estimatedWaitMinutes >= 0
+        && (data.actualWaitMinutes is int || data.actualWaitMinutes is float) && data.actualWaitMinutes >= 0
+        && (data.serviceDurationMinutes is int || data.serviceDurationMinutes is float) && data.serviceDurationMinutes >= 0
+        && isValidUidArray(data.staffUids, 25)
+        && isValidUidArray(data.adminUids, 10)
+        && isStringBounded(data.calledByUid, 0, 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && (!('calledAt' in data) || data.calledAt is timestamp)
+        && (!('servedAt' in data) || data.servedAt is timestamp)
+        && (!('completedAt' in data) || data.completedAt is timestamp);
+    }
+
+    function isValidActiveTicketLock(data) {
+      return data.keys().hasAll(['servicePointId', 'customerId', 'ticketId', 'ticketNumber', 'createdAt'])
+        && data.keys().hasOnly(['servicePointId', 'customerId', 'ticketId', 'ticketNumber', 'createdAt'])
+        && isValidId(data.servicePointId)
+        && isValidId(data.customerId)
+        && isValidId(data.ticketId)
+        && isStringBounded(data.ticketNumber, 3, 32)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['id', 'recipientUid', 'orgId', 'ticketId', 'ticketNumber', 'type', 'title', 'message', 'isRead', 'createdByUid', 'createdAt'])
+        && data.keys().hasOnly(['id', 'recipientUid', 'orgId', 'ticketId', 'ticketNumber', 'type', 'title', 'message', 'isRead', 'createdByUid', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.recipientUid)
+        && isValidId(data.orgId)
+        && isValidId(data.ticketId)
+        && isStringBounded(data.ticketNumber, 1, 32)
+        && data.type in ['ticket_issued', 'approaching_turn', 'called', 'serving', 'completed', 'skipped', 'cancelled', 'queue_paused']
+        && isStringBounded(data.title, 1, 120)
+        && isStringBounded(data.message, 1, 300)
+        && data.isRead is bool
+        && isValidId(data.createdByUid)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAnalyticsSnapshot(data) {
+      return data.keys().hasAll(['id', 'orgId', 'servicePointId', 'servicePointName', 'date', 'hourLabel', 'ticketsIssued', 'ticketsCompleted', 'ticketsSkipped', 'avgWaitMinutes', 'avgServiceMinutes', 'isDemoData', 'createdAt'])
+        && data.keys().hasOnly(['id', 'orgId', 'servicePointId', 'servicePointName', 'date', 'hourLabel', 'ticketsIssued', 'ticketsCompleted', 'ticketsSkipped', 'avgWaitMinutes', 'avgServiceMinutes', 'isDemoData', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.orgId)
+        && isValidId(data.servicePointId)
+        && isStringBounded(data.servicePointName, 1, 120)
+        && isValidDateString(data.date)
+        && isStringBounded(data.hourLabel, 3, 16)
+        && data.ticketsIssued is int && data.ticketsIssued >= 0
+        && data.ticketsCompleted is int && data.ticketsCompleted >= 0
+        && data.ticketsSkipped is int && data.ticketsSkipped >= 0
+        && (data.avgWaitMinutes is int || data.avgWaitMinutes is float) && data.avgWaitMinutes >= 0
+        && (data.avgServiceMinutes is int || data.avgServiceMinutes is float) && data.avgServiceMinutes >= 0
+        && data.isDemoData is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAiInsight(data) {
+      return data.keys().hasAll(['id', 'orgId', 'summary', 'bottleneckServicePoint', 'recurringDelays', 'recommendations', 'adminUids', 'generatedByUid', 'createdAt'])
+        && data.keys().hasOnly(['id', 'orgId', 'summary', 'bottleneckServicePoint', 'recurringDelays', 'recommendations', 'adminUids', 'generatedByUid', 'createdAt'])
+        && isValidId(data.id)
+        && isValidId(data.orgId)
+        && isStringBounded(data.summary, 1, 2000)
+        && isStringBounded(data.bottleneckServicePoint, 1, 120)
+        && isValidTextArray(data.recurringDelays, 10, 300)
+        && isValidTextArray(data.recommendations, 10, 300)
+        && isValidUidArray(data.adminUids, 10)
+        && isValidId(data.generatedByUid)
+        && data.createdAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection Rules
+    // -------------------------------------------------------------------------
+
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && isSignedIn() && (isOwner(userId) || isBootstrappedAdmin());
+      allow list: if isBootstrappedAdmin();
+      allow create: if isValidId(userId) && isBootstrappedAdmin() && isValidAdminRecord(incoming())
+        && incoming().uid == userId && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(userId) && isBootstrappedAdmin();
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isSignedIn() && (isOwner(userId) || isAdmin());
+      allow list: if isSignedIn() && (existing().uid == request.auth.uid || isBootstrappedAdmin());
+      allow create: if isValidId(userId) && isEmailVerified() && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (incoming().role == 'customer' || isBootstrappedAdmin());
+      allow update: if isValidId(userId) && isEmailVerified()
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt'])) ||
+          (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'organizationId', 'assignedServicePointIds', 'updatedAt'])
+            && incoming().role == 'staff'
+            && incoming().organizationId != ''
+            && exists(/databases/$(database)/documents/staffDirectory/$(request.auth.uid))) ||
+          isAdmin()
+        );
+      allow delete: if false;
+    }
+
+    match /organizations/{orgId} {
+      allow get: if isValidId(orgId) && isSignedIn();
+      allow list: if isSignedIn() && (existing().isActive == true || request.auth.uid in existing().adminUids || isBootstrappedAdmin());
+      allow create: if isValidId(orgId) && isEmailVerified() && isAdmin()
+        && isValidOrganization(incoming())
+        && incoming().id == orgId
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(orgId) && isEmailVerified()
+        && isValidOrganization(incoming())
+        && (isAdmin() || request.auth.uid in existing().adminUids)
+        && incoming().id == existing().id
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(orgId) && isBootstrappedAdmin();
+    }
+
+    match /servicePoints/{servicePointId} {
+      allow get: if isValidId(servicePointId) && isSignedIn();
+      allow list: if isSignedIn() && (
+        existing().status in ['open', 'paused', 'closed'] ||
+        request.auth.uid in existing().staffUids ||
+        request.auth.uid in existing().adminUids ||
+        isBootstrappedAdmin()
+      );
+      allow create: if isValidId(servicePointId) && isEmailVerified() && isAdmin()
+        && isValidServicePoint(incoming())
+        && incoming().id == servicePointId
+        && (exists(/databases/$(database)/documents/organizations/$(incoming().orgId))
+          || existsAfter(/databases/$(database)/documents/organizations/$(incoming().orgId)))
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(servicePointId) && isEmailVerified()
+        && isValidServicePoint(incoming())
+        && incoming().id == existing().id
+        && incoming().orgId == existing().orgId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Tier 1: Organization Admin
+          isAdmin() || request.auth.uid in existing().adminUids ||
+          // Tier 2: Assigned Staff operational actions
+          (request.auth.uid in existing().staffUids && incoming().diff(existing()).affectedKeys().hasOnly([
+            'status', 'waitingCount', 'completedCount', 'skippedCount',
+            'avgServiceMinutes', 'totalServedDurationMinutes',
+            'currentTicketId', 'currentTicketNumber', 'currentCustomerName',
+            'nextTicketNumber', 'updatedAt'
+          ])) ||
+          // Tier 3a: Customer atomic join (must create lock in same transaction)
+          (incoming().diff(existing()).affectedKeys().hasOnly([
+            'lastSequenceNumber', 'sessionDate', 'waitingCount', 'nextTicketNumber', 'updatedAt'
+          ])
+            && incoming().waitingCount == existing().waitingCount + 1
+            && existsAfter(/databases/$(database)/documents/activeTicketLocks/$(servicePointId + '_' + request.auth.uid))) ||
+          // Tier 3b: Customer atomic cancel (must delete lock in same transaction)
+          (incoming().diff(existing()).affectedKeys().hasOnly([
+            'waitingCount', 'nextTicketNumber', 'updatedAt'
+          ])
+            && incoming().waitingCount == existing().waitingCount - 1
+            && incoming().waitingCount >= 0
+            && !existsAfter(/databases/$(database)/documents/activeTicketLocks/$(servicePointId + '_' + request.auth.uid)))
+        );
+      allow delete: if isValidId(servicePointId) && isAdmin();
+    }
+
+    match /staffDirectory/{staffId} {
+      allow get: if isValidId(staffId) && isSignedIn() && (
+        isAdmin() || existing().uid == request.auth.uid ||
+        (isEmailVerified() && existing().email == request.auth.token.email.lower()) ||
+        request.auth.uid in existing().orgAdminUids
+      );
+      allow list: if isSignedIn() && (
+        isBootstrappedAdmin() ||
+        existing().uid == request.auth.uid ||
+        (isEmailVerified() && existing().email == request.auth.token.email.lower()) ||
+        request.auth.uid in existing().orgAdminUids
+      );
+      allow create: if isValidId(staffId) && isEmailVerified() && isAdmin()
+        && isValidStaffDirectoryEntry(incoming())
+        && incoming().id == staffId
+        && exists(/databases/$(database)/documents/organizations/$(incoming().orgId))
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(staffId) && isEmailVerified()
+        && isValidStaffDirectoryEntry(incoming())
+        && incoming().id == existing().id
+        && incoming().orgId == existing().orgId
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() || request.auth.uid in existing().orgAdminUids ||
+          (existing().email == request.auth.token.email.lower()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['uid', 'status', 'updatedAt'])
+            && incoming().uid == request.auth.uid
+            && incoming().status == 'active')
+        );
+      allow delete: if isValidId(staffId) && isAdmin();
+    }
+
+    match /tickets/{ticketId} {
+      allow get: if isValidId(ticketId) && isSignedIn() && (
+        existing().customerId == request.auth.uid ||
+        request.auth.uid in existing().staffUids ||
+        request.auth.uid in existing().adminUids ||
+        request.auth.uid in get(/databases/$(database)/documents/servicePoints/$(existing().servicePointId)).data.staffUids ||
+        request.auth.uid in get(/databases/$(database)/documents/servicePoints/$(existing().servicePointId)).data.adminUids ||
+        isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        existing().customerId == request.auth.uid ||
+        request.auth.uid in existing().staffUids ||
+        request.auth.uid in existing().adminUids ||
+        isBootstrappedAdmin()
+      );
+      allow create: if isValidId(ticketId) && isEmailVerified()
+        && isValidQueueTicket(incoming())
+        && incoming().id == ticketId
+        && incoming().customerId == request.auth.uid
+        && incoming().status == 'waiting'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/servicePoints/$(incoming().servicePointId))
+        && get(/databases/$(database)/documents/servicePoints/$(incoming().servicePointId)).data.status == 'open'
+        && incoming().staffUids == get(/databases/$(database)/documents/servicePoints/$(incoming().servicePointId)).data.staffUids
+        && incoming().adminUids == get(/databases/$(database)/documents/servicePoints/$(incoming().servicePointId)).data.adminUids
+        && existsAfter(/databases/$(database)/documents/activeTicketLocks/$(incoming().servicePointId + '_' + request.auth.uid))
+        && getAfter(/databases/$(database)/documents/servicePoints/$(incoming().servicePointId)).data.lastSequenceNumber == incoming().sequenceNumber;
+      allow update: if isValidId(ticketId) && isEmailVerified()
+        && isValidQueueTicket(incoming())
+        && incoming().id == existing().id
+        && incoming().orgId == existing().orgId
+        && incoming().servicePointId == existing().servicePointId
+        && incoming().customerId == existing().customerId
+        && incoming().sequenceNumber == existing().sequenceNumber
+        && incoming().ticketNumber == existing().ticketNumber
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Admin override
+          isAdmin() ||
+          // Terminal state lock for non-admins
+          (!(existing().status in ['completed', 'skipped', 'cancelled']) && (
+            // Customer cancel while waiting
+            (existing().customerId == request.auth.uid
+              && existing().status == 'waiting'
+              && incoming().status == 'cancelled'
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'completedAt', 'updatedAt'])
+              && !existsAfter(/databases/$(database)/documents/activeTicketLocks/$(existing().servicePointId + '_' + request.auth.uid))) ||
+            // Assigned Staff or Org Admin state transitions (Master Gate against parent servicePoint)
+            ((request.auth.uid in get(/databases/$(database)/documents/servicePoints/$(existing().servicePointId)).data.staffUids
+              || request.auth.uid in get(/databases/$(database)/documents/servicePoints/$(existing().servicePointId)).data.adminUids)
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'status', 'calledByUid', 'calledAt', 'servedAt', 'completedAt',
+                'actualWaitMinutes', 'serviceDurationMinutes', 'estimatedWaitMinutes', 'updatedAt'
+              ])
+              && (
+                (existing().status == 'waiting' && incoming().status in ['called', 'serving', 'skipped']) ||
+                (existing().status == 'called' && incoming().status in ['serving', 'completed', 'skipped']) ||
+                (existing().status == 'serving' && incoming().status in ['completed', 'skipped'])
+              ))
+          ))
+        );
+      allow delete: if false;
+    }
+
+    match /activeTicketLocks/{lockId} {
+      allow get: if isValidId(lockId) && isSignedIn() && (
+        isAdmin() ||
+        (resource != null && (resource.data.customerId == request.auth.uid || request.auth.uid in get(/databases/$(database)/documents/servicePoints/$(resource.data.servicePointId)).data.staffUids)) ||
+        (resource == null && lockId.size() > request.auth.uid.size() + 1 && lockId[lockId.size() - request.auth.uid.size() - 1 : lockId.size()] == ('_' + request.auth.uid))
+      );
+      allow list: if isBootstrappedAdmin();
+      allow create: if isValidId(lockId) && isEmailVerified()
+        && isValidActiveTicketLock(incoming())
+        && incoming().customerId == request.auth.uid
+        && lockId == (incoming().servicePointId + '_' + request.auth.uid)
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(lockId) && isEmailVerified() && (
+        existing().customerId == request.auth.uid ||
+        isAdmin() ||
+        request.auth.uid in get(/databases/$(database)/documents/servicePoints/$(existing().servicePointId)).data.staffUids ||
+        request.auth.uid in get(/databases/$(database)/documents/servicePoints/$(existing().servicePointId)).data.adminUids
+      );
+    }
+
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId) && isSignedIn() && (existing().recipientUid == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().recipientUid == request.auth.uid || isBootstrappedAdmin());
+      allow create: if isValidId(notificationId) && isEmailVerified()
+        && isValidNotification(incoming())
+        && incoming().id == notificationId
+        && incoming().createdByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && (
+          incoming().recipientUid == request.auth.uid ||
+          isAdmin() ||
+          request.auth.uid in get(/databases/$(database)/documents/tickets/$(incoming().ticketId)).data.staffUids ||
+          request.auth.uid in get(/databases/$(database)/documents/tickets/$(incoming().ticketId)).data.adminUids
+        );
+      allow update: if isValidId(notificationId) && isEmailVerified()
+        && isValidNotification(incoming())
+        && existing().recipientUid == request.auth.uid
+        && incoming().diff(existing()).affectedKeys().hasOnly(['isRead']);
+      allow delete: if isValidId(notificationId) && isSignedIn() && (existing().recipientUid == request.auth.uid || isAdmin());
+    }
+
+    match /analyticsSnapshots/{snapshotId} {
+      allow get: if isValidId(snapshotId) && isSignedIn();
+      allow list: if isSignedIn() && (existing().isDemoData in [true, false] || isBootstrappedAdmin());
+      allow create: if isValidId(snapshotId) && isEmailVerified() && isAdmin()
+        && isValidAnalyticsSnapshot(incoming())
+        && incoming().id == snapshotId
+        && (exists(/databases/$(database)/documents/organizations/$(incoming().orgId))
+          || existsAfter(/databases/$(database)/documents/organizations/$(incoming().orgId)))
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(snapshotId) && isEmailVerified() && isAdmin()
+        && isValidAnalyticsSnapshot(incoming())
+        && incoming().id == existing().id
+        && incoming().orgId == existing().orgId
+        && incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(snapshotId) && isAdmin();
+    }
+
+    match /aiInsights/{insightId} {
+      allow get: if isValidId(insightId) && isSignedIn() && (isAdmin() || request.auth.uid in existing().adminUids);
+      allow list: if isSignedIn() && (isBootstrappedAdmin() || request.auth.uid in existing().adminUids);
+      allow create: if isValidId(insightId) && isEmailVerified() && isAdmin()
+        && isValidAiInsight(incoming())
+        && incoming().id == insightId
+        && exists(/databases/$(database)/documents/organizations/$(incoming().orgId))
+        && incoming().generatedByUid == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(insightId) && isAdmin();
+    }
+  }
+}
